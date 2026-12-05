@@ -125,4 +125,43 @@ describe('VideosService (integration — real DB + storage)', () => {
       await storage.deleteObject(row.storage_key);
     });
   });
+
+  describe('markReady / markFailed', () => {
+    const result = {
+      durationSeconds: 2,
+      metadata: {
+        width: 320,
+        height: 240,
+        videoCodec: 'h264',
+        audioCodec: null,
+        bitRate: null,
+        frameRate: 25,
+        formatName: 'mp4',
+      },
+      thumbnailKey: 'thumbnails/x.jpg',
+    };
+
+    it('applies the worker transitions only from processing', async () => {
+      const started = await service.initiateUpload(userId, dto);
+      await storage.abortMultipartUpload(
+        `videos/${started.id}/original`,
+        (await videoRepository.findOneByOrFail({ id: started.id }))
+          .upload_id as string,
+      );
+
+      await expect(service.markReady(started.id, result)).resolves.toBe(false);
+      await videoRepository.update(started.id, {
+        status: VideoStatus.PROCESSING,
+      });
+      await expect(service.markReady(started.id, result)).resolves.toBe(true);
+      await expect(service.markFailed(started.id, 'boom')).resolves.toBe(false);
+
+      const row = await videoRepository.findOneByOrFail({ id: started.id });
+      expect(row).toMatchObject({
+        status: VideoStatus.READY,
+        duration_seconds: 2,
+        thumbnail_key: 'thumbnails/x.jpg',
+      });
+    });
+  });
 });

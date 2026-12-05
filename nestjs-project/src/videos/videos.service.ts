@@ -17,7 +17,7 @@ import type {
 } from './dto/upload-part-url.dto';
 import type { UploadSessionDto } from './dto/upload-session.dto';
 import type { VideoStatusDto } from './dto/video-status.dto';
-import { Video } from './entities/video.entity';
+import { Video, type VideoMetadata } from './entities/video.entity';
 import {
   FileTooLargeException,
   InvalidPartNumberException,
@@ -38,6 +38,12 @@ import {
 } from './videos.util';
 
 const MAX_SLUG_ATTEMPTS = 5;
+
+export interface ProcessingResult {
+  durationSeconds: number | null;
+  metadata: VideoMetadata;
+  thumbnailKey: string;
+}
 
 @Injectable()
 export class VideosService {
@@ -200,6 +206,29 @@ export class VideosService {
     });
     await this.processingProducer.enqueue(video.id);
     return this.toStatusDto(video, VideoStatus.PROCESSING);
+  }
+
+  async findById(videoId: string): Promise<Video | null> {
+    return this.videoRepository.findOneBy({ id: videoId });
+  }
+
+  /** Worker success path: `processing → ready` (TD-06). */
+  async markReady(videoId: string, result: ProcessingResult): Promise<boolean> {
+    return this.transition(videoId, VideoStatus.PROCESSING, {
+      status: VideoStatus.READY,
+      duration_seconds: result.durationSeconds,
+      metadata: result.metadata,
+      thumbnail_key: result.thumbnailKey,
+      failure_reason: null,
+    });
+  }
+
+  /** Worker terminal failure: `processing → failed` (TD-06). */
+  async markFailed(videoId: string, reason: string): Promise<boolean> {
+    return this.transition(videoId, VideoStatus.PROCESSING, {
+      status: VideoStatus.FAILED,
+      failure_reason: reason,
+    });
   }
 
   /**

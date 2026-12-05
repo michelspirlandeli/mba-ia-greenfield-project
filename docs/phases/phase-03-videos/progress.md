@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/10 completed
+**SIs:** 8/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -72,9 +72,11 @@
 
 ### SI-03.8 — Video worker: consumo da fila, processamento e política de falha
 
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 46 passing across `src/video-worker` + `src/videos` (processing unit 6 — skip/idempotency, success, `UnrecoverableError`, retry vs last attempt; processing integration 3 with real DB + storage + FFmpeg — ready with duration/metadata/thumbnail object, invalid → failed, replay no-op; `markReady`/`markFailed` transitions; `VideoWorkerModule` compilation). `docker compose up -d video-worker` → container up, log `Video worker started — consuming queue "video-processing"`
+- **Observations:**
+  - The module compilation test caught a real boot failure: in the worker context `autoLoadEntities` did not register `User` (needed by the `Channel ↔ User` relation). Fixed by importing `UsersModule` in `VideoWorkerModule`; the earlier Jest hang was the failed context leaving connections open.
+  - TypeORM runtime options moved to `src/database/typeorm-options.factory.ts`, now used by both `AppModule` and the worker (single connection definition).
 
 ### SI-03.9 — Acesso público: metadados, streaming, download e thumbnail pela URL única
 
