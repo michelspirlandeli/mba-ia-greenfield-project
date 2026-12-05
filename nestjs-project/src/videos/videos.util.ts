@@ -18,3 +18,12 @@ export function computePartCount(fileSize: number): number {
 export function partNumbersUpTo(count: number): number[] {
   return Array.from({ length: count }, (_, i) => i + 1);
 }
+
+/**
+ * Safe `filename="..."` value for Content-Disposition: printable ASCII only,
+ * no quotes/backslashes (they would break the header), never empty.
+ */
+export function toContentDispositionFileName(name: string): string {
+  const safe = name.replace(/[^\x20-\x7e]|["\\]/g, '_').trim();
+  return safe.length > 0 ? safe : 'video';
+}

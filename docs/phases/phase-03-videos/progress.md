@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/10 completed
+**SIs:** 9/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -80,8 +80,8 @@
 
 ### SI-03.9 — Acesso público: metadados, streaming, download e thumbnail pela URL única
 
-- **Status:** pending
-- **Tests:** —
+- **Status:** completed
+- **Tests:** 26 passing (`videos.util.spec.ts` + `videos.service.spec.ts`, incl. sanitizer, malformed slug without DB query, not-ready → not found, download disposition) + 8 e2e in `test/videos-playback.e2e-spec.ts` (anonymous metadata 200; `stream` 302 → `Range: bytes=0-99` → 206 + `Content-Range`; `download` → `attachment; filename="sunset clip.mp4"`; thumbnail `image/jpeg`; draft/processing/failed → 404 on all 4 routes; unknown/malformed slug → 404)
 - **Observations:** none
 
 ### SI-03.10 — Pipeline ponta a ponta, contrato OpenAPI e documentação de IA

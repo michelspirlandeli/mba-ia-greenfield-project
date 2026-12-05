@@ -17,6 +17,7 @@ import type {
 } from './dto/upload-part-url.dto';
 import type { UploadSessionDto } from './dto/upload-session.dto';
 import type { VideoStatusDto } from './dto/video-status.dto';
+import type { PublicVideoDto } from './dto/public-video.dto';
 import { Video, type VideoMetadata } from './entities/video.entity';
 import {
   FileTooLargeException,
@@ -28,6 +29,7 @@ import {
 import {
   MAX_VIDEO_SIZE,
   UPLOAD_PART_SIZE,
+  VIDEO_SLUG_PATTERN,
   VIDEO_STORAGE_KEYS,
   VideoStatus,
 } from './videos.constants';
@@ -35,6 +37,7 @@ import {
   computePartCount,
   generateVideoSlug,
   partNumbersUpTo,
+  toContentDispositionFileName,
 } from './videos.util';
 
 const MAX_SLUG_ATTEMPTS = 5;
@@ -208,6 +211,44 @@ export class VideosService {
     return this.toStatusDto(video, VideoStatus.PROCESSING);
   }
 
+  /** Public metadata — only `ready` videos are visible (AMB-1). */
+  async findReadyBySlug(slug: string): Promise<PublicVideoDto> {
+    const video = await this.getReadyVideo(slug, true);
+    return {
+      slug: video.slug,
+      title: video.title,
+      status: video.status,
+      durationSeconds: video.duration_seconds,
+      sizeBytes: video.size_bytes,
+      contentType: video.content_type,
+      metadata: video.metadata,
+      channel: { nickname: video.channel.nickname, name: video.channel.name },
+      createdAt: video.created_at,
+    };
+  }
+
+  /** Presigned GET for progressive streaming — storage serves Range/206 (TD-08). */
+  async getStreamUrl(slug: string): Promise<string> {
+    const video = await this.getReadyVideo(slug);
+    return this.storageService.presignGetObject(video.storage_key);
+  }
+
+  /** Presigned GET that forces a download with the original file name. */
+  async getDownloadUrl(slug: string): Promise<string> {
+    const video = await this.getReadyVideo(slug);
+    return this.storageService.presignGetObject(video.storage_key, {
+      downloadFileName: toContentDispositionFileName(video.original_file_name),
+    });
+  }
+
+  async getThumbnailUrl(slug: string): Promise<string> {
+    const video = await this.getReadyVideo(slug);
+    if (!video.thumbnail_key) {
+      throw new VideoNotFoundException();
+    }
+    return this.storageService.presignGetObject(video.thumbnail_key);
+  }
+
   async findById(videoId: string): Promise<Video | null> {
     return this.videoRepository.findOneBy({ id: videoId });
   }
@@ -249,6 +290,24 @@ export class VideosService {
 
   private toStatusDto(video: Video, status: VideoStatus): VideoStatusDto {
     return { id: video.id, slug: video.slug, status };
+  }
+
+  /** Unknown, malformed and not-ready slugs all look like "not found". */
+  private async getReadyVideo(
+    slug: string,
+    withChannel = false,
+  ): Promise<Video> {
+    if (!VIDEO_SLUG_PATTERN.test(slug)) {
+      throw new VideoNotFoundException();
+    }
+    const video = await this.videoRepository.findOne({
+      where: { slug, status: VideoStatus.READY },
+      relations: withChannel ? { channel: true } : undefined,
+    });
+    if (!video) {
+      throw new VideoNotFoundException();
+    }
+    return video;
   }
 
   /** Not-owned and missing videos look the same (no id disclosure). */

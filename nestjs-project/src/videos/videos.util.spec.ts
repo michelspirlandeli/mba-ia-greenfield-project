@@ -3,6 +3,7 @@ import {
   computePartCount,
   generateVideoSlug,
   partNumbersUpTo,
+  toContentDispositionFileName,
 } from './videos.util';
 
 describe('videos.util', () => {
@@ -36,5 +37,21 @@ describe('videos.util', () => {
 
   it('partNumbersUpTo lists 1..n', () => {
     expect(partNumbersUpTo(3)).toEqual([1, 2, 3]);
+  });
+
+  describe('toContentDispositionFileName', () => {
+    it('keeps a plain ASCII name', () => {
+      expect(toContentDispositionFileName('my trip.mp4')).toBe('my trip.mp4');
+    });
+
+    it('replaces quotes, backslashes and non-ASCII characters', () => {
+      expect(toContentDispositionFileName('férias "2026".mp4')).toBe(
+        'f_rias _2026_.mp4',
+      );
+    });
+
+    it('falls back to a default name', () => {
+      expect(toContentDispositionFileName('   ')).toBe('video');
+    });
   });
 });

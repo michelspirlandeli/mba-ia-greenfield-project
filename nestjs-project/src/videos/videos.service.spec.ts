@@ -60,6 +60,7 @@ describe('VideosService', () => {
       | 'completeMultipartUpload'
       | 'getObjectSize'
       | 'deleteObject'
+      | 'presignGetObject'
     >
   >;
   let producer: MockOf<Pick<VideoProcessingProducer, 'enqueue'>>;
@@ -84,6 +85,7 @@ describe('VideosService', () => {
       completeMultipartUpload: jest.fn().mockResolvedValue(undefined),
       getObjectSize: jest.fn().mockResolvedValue(2048),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      presignGetObject: jest.fn().mockResolvedValue('https://storage/get'),
     };
     producer = { enqueue: jest.fn().mockResolvedValue(undefined) };
 
@@ -276,6 +278,44 @@ describe('VideosService', () => {
         expect.objectContaining({ status: VideoStatus.FAILED }) as unknown,
       );
       expect(producer.enqueue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('public read', () => {
+    it('rejects a malformed slug without querying the database', async () => {
+      await expect(service.getStreamUrl('bad slug!')).rejects.toBeInstanceOf(
+        VideoNotFoundException,
+      );
+      expect(videoRepository.findOne).not.toHaveBeenCalled();
+    });
+
+    it('treats a video that is not ready as not found', async () => {
+      videoRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.findReadyBySlug('AAAAAAAAAAA'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+      expect(videoRepository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { slug: 'AAAAAAAAAAA', status: VideoStatus.READY },
+        }),
+      );
+    });
+
+    it('signs the download with an attachment file name', async () => {
+      videoRepository.findOne.mockResolvedValue(
+        draftVideo({
+          status: VideoStatus.READY,
+          original_file_name: 'trip "final".mp4',
+        }),
+      );
+
+      await service.getDownloadUrl('AAAAAAAAAAA');
+
+      expect(storageService.presignGetObject).toHaveBeenCalledWith(
+        `videos/${VIDEO_ID}/original`,
+        { downloadFileName: 'trip _final_.mp4' },
+      );
     });
   });
 });
