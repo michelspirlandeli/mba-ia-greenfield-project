@@ -2,10 +2,13 @@ import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { ChannelsService } from '../channels/channels.service';
 import { isUniqueViolationOn } from '../common/database/pg-errors';
 import { PRESIGNED_URL_EXPIRES_IN } from '../storage/storage.constants';
-import { StorageService } from '../storage/storage.service';
+import { StorageUploadRejectedError } from '../storage/storage.errors';
+import { StorageService, type CompletedPart } from '../storage/storage.service';
+import { VideoProcessingProducer } from '../video-processing/video-processing.producer';
 import type { CreateVideoDto } from './dto/create-video.dto';
 import type { InitiatedUploadDto } from './dto/initiated-upload.dto';
 import type {
@@ -13,13 +16,17 @@ import type {
   UploadPartUrlDto,
 } from './dto/upload-part-url.dto';
 import type { UploadSessionDto } from './dto/upload-session.dto';
+import type { VideoStatusDto } from './dto/video-status.dto';
 import { Video } from './entities/video.entity';
 import {
+  FileTooLargeException,
   InvalidPartNumberException,
+  UploadIncompleteException,
   VideoNotFoundException,
   VideoNotInDraftException,
 } from './exceptions/video.exceptions';
 import {
+  MAX_VIDEO_SIZE,
   UPLOAD_PART_SIZE,
   VIDEO_STORAGE_KEYS,
   VideoStatus,
@@ -39,6 +46,7 @@ export class VideosService {
     private readonly videoRepository: Repository<Video>,
     private readonly channelsService: ChannelsService,
     private readonly storageService: StorageService,
+    private readonly processingProducer: VideoProcessingProducer,
   ) {}
 
   /**
@@ -136,6 +144,82 @@ export class VideosService {
       parts: await this.signParts(video, partNumbers),
       expiresIn: PRESIGNED_URL_EXPIRES_IN,
     };
+  }
+
+  /**
+   * Completes the multipart upload and triggers processing
+   * (phase-03-videos/TD-05). Idempotent while `processing`: the job id is
+   * deterministic, so re-enqueueing is deduplicated by the queue.
+   */
+  async completeUpload(
+    userId: string,
+    videoId: string,
+    parts: CompletedPart[],
+  ): Promise<VideoStatusDto> {
+    const video = await this.findOwnedVideo(userId, videoId);
+
+    if (video.status === VideoStatus.PROCESSING) {
+      await this.processingProducer.enqueue(video.id);
+      return this.toStatusDto(video, VideoStatus.PROCESSING);
+    }
+    if (video.status !== VideoStatus.DRAFT || !video.upload_id) {
+      throw new VideoNotInDraftException();
+    }
+
+    try {
+      await this.storageService.completeMultipartUpload(
+        video.storage_key,
+        video.upload_id,
+        parts,
+      );
+    } catch (err) {
+      if (err instanceof StorageUploadRejectedError) {
+        throw new UploadIncompleteException();
+      }
+      throw err;
+    }
+
+    const storedSize = await this.storageService.getObjectSize(
+      video.storage_key,
+    );
+    if (storedSize > MAX_VIDEO_SIZE) {
+      await this.storageService.deleteObject(video.storage_key);
+      await this.transition(video.id, VideoStatus.DRAFT, {
+        status: VideoStatus.FAILED,
+        upload_id: null,
+        size_bytes: storedSize,
+        failure_reason: new FileTooLargeException().message,
+      });
+      throw new FileTooLargeException();
+    }
+
+    await this.transition(video.id, VideoStatus.DRAFT, {
+      status: VideoStatus.PROCESSING,
+      upload_id: null,
+      size_bytes: storedSize,
+    });
+    await this.processingProducer.enqueue(video.id);
+    return this.toStatusDto(video, VideoStatus.PROCESSING);
+  }
+
+  /**
+   * Conditional status change: only applies when the row is still in
+   * `from`, so concurrent requests/jobs cannot apply it twice (TD-06).
+   */
+  private async transition(
+    videoId: string,
+    from: VideoStatus,
+    changes: QueryDeepPartialEntity<Video>,
+  ): Promise<boolean> {
+    const result = await this.videoRepository.update(
+      { id: videoId, status: from },
+      changes,
+    );
+    return (result.affected ?? 0) > 0;
+  }
+
+  private toStatusDto(video: Video, status: VideoStatus): VideoStatusDto {
+    return { id: video.id, slug: video.slug, status };
   }
 
   /** Not-owned and missing videos look the same (no id disclosure). */

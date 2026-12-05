@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/10 completed
+**SIs:** 6/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -58,9 +58,10 @@
 
 ### SI-03.6 — Conclusão do upload e disparo automático do processamento
 
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 29 passing in `src/videos` (service unit +6 for `completeUpload`; integration: real multipart → `processing`, `upload_id` null, job in Redis) + 17 e2e in `test/videos-upload.e2e-spec.ts` (+5: complete 200, idempotent repeat, `UPLOAD_INCOMPLETE`, 409, validation)
+- **Observations:**
+  - Status changes use a conditional `UPDATE ... WHERE id AND status = from` helper (`transition`), so concurrent completions cannot apply the same transition twice.
 
 ### SI-03.7 — MediaService: extração de metadados e thumbnail com ffprobe/FFmpeg
 

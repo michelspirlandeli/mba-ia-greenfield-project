@@ -19,11 +19,13 @@ import { SkipThrottle } from '@nestjs/throttler';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
+import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { CreateVideoDto } from './dto/create-video.dto';
 import { InitiatedUploadDto } from './dto/initiated-upload.dto';
 import { SignUploadPartsDto } from './dto/sign-upload-parts.dto';
 import { SignedPartUrlsDto } from './dto/upload-part-url.dto';
 import { UploadSessionDto } from './dto/upload-session.dto';
+import { VideoStatusDto } from './dto/video-status.dto';
 import { VideosService } from './videos.service';
 
 const ERROR_SCHEMA = { $ref: getSchemaPath(ApiErrorEnvelope) };
@@ -129,5 +131,43 @@ export class VideosController {
     @Body() dto: SignUploadPartsDto,
   ): Promise<SignedPartUrlsDto> {
     return this.videosService.signUploadParts(user.sub, id, dto.partNumbers);
+  }
+
+  @Post(':id/upload/complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Complete a video upload',
+    description:
+      'Assembles the uploaded parts in storage, moves the video to processing and enqueues the processing job (duration, metadata and thumbnail). Repeating the call while processing is idempotent.',
+  })
+  @ApiResponse({ status: 200, type: VideoStatusDto })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Validation failed, storage rejected the parts (UPLOAD_INCOMPLETE) or file exceeds 10 GiB (FILE_TOO_LARGE)',
+    schema: ERROR_SCHEMA,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: ERROR_SCHEMA,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: ERROR_SCHEMA,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Video already processed or failed',
+    schema: ERROR_SCHEMA,
+  })
+  async completeUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CompleteUploadDto,
+  ): Promise<VideoStatusDto> {
+    return this.videosService.completeUpload(user.sub, id, dto.parts);
   }
 }

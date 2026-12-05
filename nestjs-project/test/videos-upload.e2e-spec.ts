@@ -226,4 +226,73 @@ describe('Videos upload (e2e)', () => {
         .expect(400);
     });
   });
+
+  describe('POST /videos/:id/upload/complete', () => {
+    async function uploadSinglePart(): Promise<{ id: string; etag: string }> {
+      const started = bodyOf<InitiatedBody>(
+        await startUpload(owner, validBody).expect(201),
+      );
+      const put = await fetch(started.parts[0].url, {
+        method: 'PUT',
+        body: new Uint8Array(2048),
+      });
+      expect(put.status).toBe(200);
+      return { id: started.id, etag: put.headers.get('etag') as string };
+    }
+
+    function complete(id: string, parts: unknown): request.Test {
+      return request(app.getHttpServer())
+        .post(`/videos/${id}/upload/complete`)
+        .set('Authorization', `Bearer ${owner.accessToken}`)
+        .send({ parts });
+    }
+
+    it('completes the upload and moves the video to processing', async () => {
+      const { id, etag } = await uploadSinglePart();
+
+      const res = await complete(id, [{ partNumber: 1, etag }]).expect(200);
+
+      expect(bodyOf<{ status: string }>(res).status).toBe('processing');
+      const row = await dataSource.getRepository(Video).findOneByOrFail({ id });
+      expect(row.status).toBe(VideoStatus.PROCESSING);
+      expect(row.upload_id).toBeNull();
+      expect(row.size_bytes).toBe(2048);
+    });
+
+    it('is idempotent while processing', async () => {
+      const { id, etag } = await uploadSinglePart();
+      await complete(id, [{ partNumber: 1, etag }]).expect(200);
+
+      const res = await complete(id, [{ partNumber: 1, etag }]).expect(200);
+      expect(bodyOf<{ status: string }>(res).status).toBe('processing');
+    });
+
+    it('returns 400 UPLOAD_INCOMPLETE for an ETag that does not match and keeps the draft', async () => {
+      const { id } = await uploadSinglePart();
+
+      const res = await complete(id, [
+        { partNumber: 1, etag: '"00000000000000000000000000000000"' },
+      ]).expect(400);
+
+      expect(bodyOf<ErrorBody>(res).error).toBe('UPLOAD_INCOMPLETE');
+      const row = await dataSource.getRepository(Video).findOneByOrFail({ id });
+      expect(row.status).toBe(VideoStatus.DRAFT);
+    });
+
+    it('returns 409 VIDEO_NOT_IN_DRAFT for a video that already failed', async () => {
+      const { id, etag } = await uploadSinglePart();
+      await dataSource
+        .getRepository(Video)
+        .update(id, { status: VideoStatus.FAILED, upload_id: null });
+
+      const res = await complete(id, [{ partNumber: 1, etag }]).expect(409);
+      expect(bodyOf<ErrorBody>(res).error).toBe('VIDEO_NOT_IN_DRAFT');
+    });
+
+    it('validates the parts list', async () => {
+      const { id } = await uploadSinglePart();
+
+      await complete(id, [{ partNumber: 0, etag: '' }]).expect(400);
+    });
+  });
 });
