@@ -92,6 +92,7 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node",
+    "testTimeout": 30000,
     "setupFiles": [
       "dotenv/config",
       "<rootDir>/test/setup-env.ts"

@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/10 completed
+**SIs:** 2/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -22,9 +22,12 @@
 
 ### SI-03.2 — StorageModule: cliente S3 com endpoints interno e público
 
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 7 passing (`storage.service.integration-spec.ts` 6 against the real storage, `storage.module.spec.ts` 1); full suite after SI-03.1: 147 unit/integration + 52 e2e
+- **Observations:**
+  - Both S3 clients use `requestChecksumCalculation`/`responseChecksumValidation: 'WHEN_REQUIRED'`: recent AWS SDK v3 adds flexible-checksum parameters to presigned `UploadPart` URLs, which would make the client's PUT of the real bytes fail.
+  - `StorageModule` imports `ConfigModule.forFeature(storageConfig)` so it is self-contained for the worker context too.
+  - Jest `testTimeout` raised to 30 s (unit/integration and e2e configs): the AppModule boot now also opens Redis/S3 clients and exceeded the 5 s default on the Windows bind mount under load (observed 44 e2e hook timeouts in one concurrent run; 52/52 after the change).
 
 ### SI-03.3 — Entidade Video, migration CreateVideos e relação com Channel
 
