@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/10 completed
+**SIs:** 7/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -65,9 +65,10 @@
 
 ### SI-03.7 — MediaService: extração de metadados e thumbnail com ffprobe/FFmpeg
 
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 6 passing (`ffprobe.parser.spec.ts` 3 unit; `media.service.integration-spec.ts` 3 with real FFmpeg 5.1 on a generated 2 s H.264/AAC fixture: duration/metadata, JPEG magic bytes, invalid file → `InvalidMediaError`)
+- **Observations:**
+  - ffprobe failures whose stderr indicates an unreachable input (connection refused, timeout, 5xx) raise the retryable `MediaToolError` instead of `InvalidMediaError`, so a storage hiccup does not permanently fail a video.
 
 ### SI-03.8 — Video worker: consumo da fila, processamento e política de falha
 
