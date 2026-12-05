@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/10 completed
+**SIs:** 5/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -48,9 +48,13 @@
 
 ### SI-03.5 — Pré-cadastro do vídeo como rascunho e sessão de upload multipart
 
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 22 passing in `src/videos` (util 6, service unit 8, service integration 2 against real DB + storage, module 1, entity 5) + 12 e2e (`test/videos-upload.e2e-spec.ts`: 10 GiB → 103 URLs, unique slugs, 400 > 10 GiB / non-video, 401, resume via `GET /videos/:id/upload`, 404 non-owner, `part-urls` 200/400/409)
+- **Observations:**
+  - Shared test helpers: `test/utils/test-app.ts` (AppModule with `main.ts` pipes/filters + confirmed logged user) and `src/test/videos-test-module.ts` (config + Postgres + Redis test infrastructure).
+  - The login helper clears the throttler storage (as `auth.e2e-spec.ts` does): the inherited 10 req/min auth limit tripped while creating users in `beforeEach`.
+  - `isUniqueViolationOn` added in `src/common/database/pg-errors.ts` for the slug retry; `ChannelsService` keeps its own private helper (refactoring it is out of scope).
+  - Multipart compensation: if the row insert fails, the just-created multipart upload is aborted (unit-tested).
 
 ### SI-03.6 — Conclusão do upload e disparo automático do processamento
 
