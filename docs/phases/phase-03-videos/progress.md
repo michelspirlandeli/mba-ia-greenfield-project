@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/10 completed
+**SIs:** 4/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -40,9 +40,11 @@
 
 ### SI-03.4 — Fila de processamento: conexão BullMQ e producer do job `process-video`
 
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 4 passing (`video-processing.producer.integration-spec.ts` 3 against real Redis — prefix, payload/options, dedup; `video-processing.module.spec.ts` 1); `test/app.e2e-spec.ts` still boots the AppModule with BullMQ
+- **Observations:**
+  - `@nestjs/bullmq@12` is ESM-only (NestJS 12 line) and broke Jest under the CommonJS/NestJS 11 toolchain — pinned to `@nestjs/bullmq@11.0.5` + `bullmq@5.81.6`. Recorded as TD-01 Revision and in `library-refs.md`; `sources_mtime` of context/validation/plan refreshed accordingly.
+  - The module compilation test overrides the queue provider so it opens no Redis connection (unit layer).
 
 ### SI-03.5 — Pré-cadastro do vídeo como rascunho e sessão de upload multipart
 

@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-05T11:16:18-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-05T12:56:55-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-05T14:00:18-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-05T11:16:18-03:00"
   docs/decisions/technical-decisions-phase-02-auth.md: "2026-12-05T11:16:18-03:00"
   docs/decisions/technical-decisions-phase-01-configuracao-base.md: "2026-12-05T11:16:18-03:00"
@@ -49,7 +49,7 @@ sources_mtime:
 
 | Ref | Source | Scope | Topic | Status | Decision | Libraries |
 |-----|--------|-------|-------|--------|----------|-----------|
-| phase-03-videos/TD-01 | technical-decisions-phase-03-videos.md | Backend | Background Queue Technology | decided | A (BullMQ + Redis) | @nestjs/bullmq@^12.0.x, bullmq@^6.7.x |
+| phase-03-videos/TD-01 | technical-decisions-phase-03-videos.md | Backend | Background Queue Technology | decided | A (BullMQ + Redis) — rev. 2026-12-05 | @nestjs/bullmq@^11.0.5, bullmq@^5.81.x |
 | phase-03-videos/TD-02 | technical-decisions-phase-03-videos.md | Cross-layer | Large File Upload Protocol (up to 10GB) | decided | B (S3 Multipart presigned) | @aws-sdk/client-s3@^3.x, @aws-sdk/s3-request-presigner@^3.x |
 | phase-03-videos/TD-03 | technical-decisions-phase-03-videos.md | Backend | Object Storage Client Library and Bucket/Key Layout | decided | A (AWS SDK v3, single bucket) | @aws-sdk/client-s3@^3.x, @aws-sdk/s3-request-presigner@^3.x |
 | phase-03-videos/TD-04 | technical-decisions-phase-03-videos.md | Backend | Video Worker Runtime and FFmpeg Integration | decided | A (Same codebase, separate container, spawn) | — |
@@ -84,7 +84,9 @@ _Source files:_
 ### phase-03-videos/TD-01
 
 **Recommendation:** BullMQ + Redis — it is the officially documented NestJS queue integration for NestJS 11, gives retries/backoff/unrecoverable errors out of the box for a single job type ("process video"), and materializes the architecture diagram's Message Queue as a real Compose container. The lack of transactional enqueue is mitigated by TD-05 (enqueue happens after the DB status change, with a deterministic `jobId` so re-enqueue is idempotent).
-**Libraries:** @nestjs/bullmq@^12.0.x, bullmq@^6.7.x
+**Libraries:** @nestjs/bullmq@^11.0.5, bullmq@^5.81.x
+**Revisions:**
+- 2026-12-05 — Libraries pinned to `@nestjs/bullmq@^11.0.5` + `bullmq@^5.81.x` instead of `@nestjs/bullmq@^12` + `bullmq@^6`. Rationale: found in SI-03.4 — `@nestjs/bullmq@12` ships ESM-only (NestJS 12 line) and cannot be loaded by the project's CommonJS/ts-jest toolchain on NestJS 11; the 11.x line is the major aligned with the installed NestJS (peer `bullmq ^3–^5`). API used (`BullModule.forRootAsync`, `registerQueue`, `InjectQueue`, `Processor`/`WorkerHost`, `UnrecoverableError`) is identical.
 
 ### phase-03-videos/TD-02
 

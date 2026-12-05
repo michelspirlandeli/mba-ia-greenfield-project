@@ -1,11 +1,11 @@
 ---
 libs:
   "@nestjs/bullmq":
-    version: "^12.0.x"
+    version: "^11.0.5"
     source: "https://docs.nestjs.com/techniques/queues"
     fetched_at: "2026-12-05T12:43:32-03:00"
   bullmq:
-    version: "^6.7.x"
+    version: "^5.81.x"
     source: "https://docs.bullmq.io (guide/retrying-failing-jobs, guide/jobs/job-ids, patterns/stop-retrying-jobs)"
     fetched_at: "2026-12-05T12:43:32-03:00"
   "@aws-sdk/client-s3":
@@ -17,12 +17,14 @@ libs:
     source: "https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/Package/-aws-sdk-s3-request-presigner/"
     fetched_at: "2026-12-05T12:43:32-03:00"
 sources_mtime:
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-05T12:56:55-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-05T14:00:18-03:00"
 ---
 
 # phase-03-videos — Library References
 
 Distilled docs for the libraries decided in this phase (TD-01, TD-02, TD-03). Re-fetch when the underlying TD changes.
+
+> **Version revision (SI-03.4, 2026-12-05):** `@nestjs/bullmq@12` turned out to be ESM-only (NestJS 12 line) and fails to load under the project's CommonJS/ts-jest setup on NestJS 11. Pinned to `@nestjs/bullmq@11.0.5` (peer `@nestjs/core ^10 || ^11`, `bullmq ^3–^5`) + `bullmq@5.81.6`; every API documented below is identical in these versions (verified against the installed package). See TD-01 Revisions.
 
 > **Source note:** the context7 MCP server is not configured in this repository's `.mcp.json` (only `postgres`), so docs were fetched directly from the official documentation sites listed in the frontmatter. Versions were checked with `npm view` on 2026-12-05: `@nestjs/bullmq@12.0.2` (peer: `@nestjs/common|core ^10 || ^11 || ^12`, `bullmq ^3–^6`), `bullmq@6.7.12`, `@aws-sdk/client-s3@3.1185.0`, `@aws-sdk/s3-request-presigner@3.1185.0`. The installed NestJS is 11.x — compatible with the `@nestjs/bullmq@12` peer range. **Discrepancy to watch:** the NestJS queues page does not pin a `@nestjs/bullmq` major; confirm the exported API (`BullModule`, `InjectQueue`, `Processor`, `WorkerHost`, `getQueueToken`) against the installed typings during SI implementation.
 

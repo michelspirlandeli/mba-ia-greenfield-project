@@ -3,9 +3,9 @@ kind: phase
 name: phase-03-videos
 test_specs_aware: true
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-05T13:00:01-03:00"
-  docs/phases/phase-03-videos/library-refs.md: "2026-12-05T13:00:01-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-05T12:56:55-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-05T14:00:18-03:00"
+  docs/phases/phase-03-videos/library-refs.md: "2026-12-05T14:00:18-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-05T14:00:18-03:00"
   docs/project-plan.md: "2026-12-05T11:16:18-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-05T11:16:18-03:00"
   docs/decisions/technical-decisions-phase-02-auth.md: "2026-12-05T11:16:18-03:00"
