@@ -6,9 +6,13 @@ const requiredEnv = {
   DB_NAME: 'db',
   JWT_SECRET: 'secret',
   JWT_REFRESH_SECRET: 'refresh-secret',
+  S3_ENDPOINT: 'http://minio:9000',
+  S3_PUBLIC_ENDPOINT: 'http://localhost:9000',
+  S3_ACCESS_KEY: 'access',
+  S3_SECRET_KEY: 'secret',
 };
 
-const validate = (env: Record<string, string>) =>
+const validate = (env: Record<string, string | undefined>) =>
   envValidationSchema.validate(
     { ...requiredEnv, ...env },
     { allowUnknown: true, abortEarly: false },
@@ -38,5 +42,34 @@ describe('envValidationSchema — SWAGGER_ENABLED', () => {
     };
     expect(error).toBeUndefined();
     expect(value.SWAGGER_ENABLED).toBe('false');
+  });
+});
+
+describe('envValidationSchema — storage and queue (phase 03)', () => {
+  it('should reject a missing S3_ACCESS_KEY', () => {
+    const { error } = validate({ S3_ACCESS_KEY: undefined });
+    expect(error).toBeDefined();
+    expect(error!.message).toContain('S3_ACCESS_KEY');
+  });
+
+  it('should reject a non-URI S3_PUBLIC_ENDPOINT', () => {
+    const { error } = validate({ S3_PUBLIC_ENDPOINT: 'not a url' });
+    expect(error).toBeDefined();
+    expect(error!.message).toContain('S3_PUBLIC_ENDPOINT');
+  });
+
+  it('should apply defaults for bucket, region and Redis connection', () => {
+    const { value, error } = validate({}) as {
+      value: Record<string, unknown>;
+      error?: Error;
+    };
+    expect(error).toBeUndefined();
+    expect(value).toMatchObject({
+      S3_BUCKET: 'streamtube',
+      S3_REGION: 'us-east-1',
+      REDIS_HOST: 'redis',
+      REDIS_PORT: 6379,
+      QUEUE_PREFIX: 'streamtube',
+    });
   });
 });
