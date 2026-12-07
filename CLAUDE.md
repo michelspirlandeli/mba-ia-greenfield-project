@@ -18,19 +18,29 @@ This is a monorepo with two main areas:
 
 See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
-- **Frontend** (Next.js) → calls API via REST, streams from Object Storage
-- **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
+- **Frontend** (Next.js) → calls API via REST, uploads video parts to and streams from Object Storage via presigned URLs
+- **API** (Nest.js) → business rules, auth, reads/writes DB, signs storage URLs and completes uploads, publishes jobs to queue, sends emails
+- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage — Compose service `video-worker`, same NestJS codebase (`src/worker.ts`)
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Object Storage** (S3-compatible; Compose service `minio` runs the community MinIO fork `pgsty/silo`) → video files and thumbnails
+- **Message Queue** (BullMQ on Redis, Compose service `redis`) → video processing job queue
 - **Email Service** (SMTP) → account confirmation and password recovery
+
+## Videos (Phase 03)
+
+Upload and processing pipeline — decisions in `docs/decisions/technical-decisions-phase-03-videos.md`, plan and progress in `docs/phases/phase-03-videos/`.
+
+- **Modules (`nestjs-project/src/`):** `videos/` (entity `Video`, `VideosService`, `VideosController`), `storage/` (`StorageService`, the only gateway to S3), `video-processing/` (queue registration + `VideoProcessingProducer`, API side), `video-worker/` (`VideoWorkerModule`, `VideoProcessingConsumer`, `VideoProcessingService`, `media/MediaService` wrapping `ffprobe`/`ffmpeg`), `queue/bull-root.factory.ts`, `database/typeorm-options.factory.ts`.
+- **Upload (no bytes through the API):** `POST /videos` pre-registers a `draft` with a unique 11-char `slug` and returns one presigned `PUT` URL per 100 MiB part (S3 multipart, max 10 GiB) → client PUTs parts to storage → `POST /videos/{id}/upload/complete` with the ETags. `GET /videos/{id}/upload` (resume/status) and `POST /videos/{id}/upload/part-urls` (re-sign) are owner-only.
+- **Processing:** `complete` moves `draft → processing` and enqueues `process-video` (`jobId video-{id}`, 3 attempts, exponential backoff) on queue `video-processing`. The worker extracts duration/metadata and a JPEG thumbnail (`thumbnails/{id}.jpg`) and sets `ready`; invalid media → `failed` immediately, transient errors → `failed` only after the last attempt (`failure_reason`).
+- **Playback (public, `ready` only):** `GET /videos/{slug}` (metadata), `/stream`, `/download`, `/thumbnail` → `302` to presigned storage URLs; storage serves `Range` with `206`.
+- **Storage endpoints:** server-side calls use `S3_ENDPOINT` (`http://minio:9000`); URLs handed to clients are signed with `S3_PUBLIC_ENDPOINT` (`http://localhost:9000` in dev).
 
 ## Docker Networking
 
 This project runs entirely in Docker containers. When configuring connections between services (database, cache, queue, etc.), **always use the Docker Compose service name** as the host — never `localhost` or `127.0.0.1`.
 
-Inside a container, `localhost` refers to the container itself, not the host machine or other containers. Services communicate through the Docker Compose network using their service names (e.g., `db`, `nestjs-api`).
+Inside a container, `localhost` refers to the container itself, not the host machine or other containers. Services communicate through the Docker Compose network using their service names (e.g., `db`, `redis`, `minio`, `nestjs-api`). The only `localhost` value allowed is `S3_PUBLIC_ENDPOINT`, because it is consumed by the browser, not by a container.
 
 - **Correct:** `DB_HOST=db` (the Compose service name)
 - **Wrong:** `DB_HOST=localhost`

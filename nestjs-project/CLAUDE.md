@@ -13,6 +13,11 @@ docker compose ps   # all services must show status "running"
 Then verify each infrastructure service is actually ready to accept connections — not just running:
 
 - **PostgreSQL:** `docker compose exec db pg_isready -U streamtube` — expect `accepting connections`
+- **Redis:** `docker compose exec redis redis-cli ping` — expect `PONG`
+- **Object storage:** `docker compose ps minio-init` must show `Exited (0)` (bucket created); `docker compose exec minio mc ready local` — expect ready
+- **Video worker:** `docker compose logs video-worker` — expect `Video worker started — consuming queue "video-processing"`
+
+The `video-worker` service is infrastructure (it consumes the processing queue) and starts with `docker compose up -d`; it is not the HTTP application server.
 
 Only start the NestJS dev server (`npm run start:dev`) when the user **explicitly** asks to run the application — never as part of "start the environment".
 
@@ -33,7 +38,14 @@ docker compose exec nestjs-api npm run start:dev
 
 Services:
 - `nestjs-api` — NestJS API, port `3000`
+- `video-worker` — same image/codebase, runs `npm run start:worker` (`src/worker.ts`): consumes the `video-processing` BullMQ queue and runs `ffprobe`/`ffmpeg`
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `redis` — Redis 7.4 (AOF on), port `6379` — BullMQ broker
+- `minio` — S3-compatible storage (`pgsty/silo`, community MinIO fork), API port `9000`, console `9001`, credentials `S3_ACCESS_KEY`/`S3_SECRET_KEY`
+- `minio-init` — one-shot job that creates the `S3_BUCKET` bucket and exits 0
+- `mailpit` — SMTP capture, ports `1025`/`8025`
+
+The dev image (`Dockerfile.dev`) ships `ffmpeg`/`ffprobe`; rebuild with `docker compose up -d --build` after changing it.
 
 All verification and teardown commands run on the **host machine**:
 
@@ -46,6 +58,7 @@ docker compose exec db pg_isready -U streamtube
 
 # Check container logs
 docker compose logs nestjs-api
+docker compose logs video-worker
 docker compose logs db
 
 # Tear down the entire environment
@@ -62,6 +75,9 @@ docker compose down
 npm run start:dev                        # Dev server with hot-reload
 npm run build                            # Compile to dist/
 npm run start:prod                       # Run compiled build
+npm run start:worker                     # Video worker (ts-node) — normally run by the video-worker service
+npm run start:worker:prod                # Compiled video worker (dist/worker.js)
+npm run openapi:export                   # Regenerate openapi.json after endpoint changes
 
 npm test                                 # Unit tests
 npm run test:watch                       # Unit tests in watch mode
@@ -121,6 +137,9 @@ These settings are required in `package.json` (jest config) and `test/jest-e2e.j
 
 - `setupFiles: ["dotenv/config"]` — without this, `.env` is not loaded inside the Jest process. `DB_HOST`, `JWT_SECRET`, etc. fall back to undefined or to the host's `localhost`, breaking container-to-container DNS.
 - `testRegex: '.*\\.(spec|integration-spec)\\.ts$'` — covers both unit (`*.spec.ts`) and integration (`*.integration-spec.ts`) suffixes.
+- `setupFiles` also loads `src/test/setup-env.ts` (after `dotenv/config`): it signs storage URLs for the internal host (`S3_PUBLIC_ENDPOINT = S3_ENDPOINT`, since tests run inside the container) and sets `QUEUE_PREFIX=streamtube-test`, so the running `video-worker` never consumes jobs enqueued by tests. Tests that need a consumer boot `VideoWorkerModule` in-process.
+- `testTimeout: 30000` — boots open Postgres, Redis and S3 clients and some integration tests run FFmpeg; the 5 s default is too short on the Docker bind mount.
+- Integration/e2e tests use the real `db`, `redis` and `minio` services (no storage/queue mocks); `src/test/video-fixtures.ts` generates a real MP4 with FFmpeg.
 
 Do not add new test-file suffixes; if a new test type is needed, update the regex deliberately.
 
