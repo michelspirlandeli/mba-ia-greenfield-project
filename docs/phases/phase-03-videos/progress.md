@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
-**SIs:** 9/10 completed
+**Status:** completed
+**SIs:** 10/10 completed
 
 **Pre-requisites (baseline red on `main`, fixed as separate `bugfix/*` branches merged into `dev`):**
 
@@ -86,7 +86,11 @@
 
 ### SI-03.10 — Pipeline ponta a ponta, contrato OpenAPI e documentação de IA
 
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** `test/video-pipeline.e2e-spec.ts` 2 passing (real MP4 → presigned PUT → complete → queue → in-process worker → `ready`, `Range` 206, JPEG thumbnail; invalid bytes → `failed`). Smoke with the Compose `video-worker` container: video `3c22a3f6…` processed to `ready` (duration 2 s, `thumbnails/{id}.jpg`).
+- **Definition of Done (full run):** `npm test -- --runInBand` 212/212 (37 suites) · `npm run test:e2e` 79/79 (6 suites) · `npx tsc --noEmit` exit 0 · `npm run lint` 0 errors · `npm run build` emits `dist/main.js` + `dist/worker.js`
+- **Observations:**
+  - `openapi.json` regenerated (8 `/videos` routes); `api.http` gained the video flow; C4 diagram now names BullMQ/Redis and shows presigned upload/stream.
+  - Root and `nestjs-project/CLAUDE.md` updated with the videos section, new Compose services, readiness checks, worker commands and test configuration — every cited path verified to exist.
+  - `test:e2e` script now passes `--runInBand`: `nestjs-project/CLAUDE.md` already required it ("already configured"), but the script lacked the flag; with 6 suites sharing one DB the parallel run broke (15 failures from cross-suite table cleanup).
 
